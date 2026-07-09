@@ -11,7 +11,7 @@ when files change.
 Requires Python 3.12+.
 
 ```sh
-pip install .
+./install.sh
 ```
 
 For development:
@@ -65,7 +65,7 @@ Install the watcher for the current repository:
 
 ```sh
 cd ~/dotfiles
-gitsync install-startup
+gitsync add
 ```
 
 On macOS this installs a `launchd` LaunchAgent. On Linux it installs a user
@@ -75,11 +75,29 @@ Remove it:
 
 ```sh
 cd ~/dotfiles
-gitsync uninstall-startup
+gitsync remove
 ```
 
 For multiple folders, make each folder its own Git repository and run
-`gitsync install-startup` inside each one.
+`gitsync add` inside each one.
+
+Check whether the current repository daemon is running:
+
+```sh
+gitsync status
+```
+
+Stop the current repository daemon without deleting its startup file:
+
+```sh
+gitsync stop
+```
+
+List all installed gitsync directories:
+
+```sh
+gitsync list
+```
 
 ## Sync Behavior
 

@@ -6,14 +6,14 @@ import sys
 
 from gitsync.config import create_default_config, load_config
 from gitsync.git import GitError, has_origin, is_git_repository, make_git_runner
-from gitsync.startup import install_startup, uninstall_startup
+from gitsync.startup import list_startup_entries, startup_status, install_startup, stop_startup, uninstall_startup
 from gitsync.sync import SyncResult, sync_once
 from gitsync.watcher import watch_repository
 
 
 def main(argv: list[str] | None = None) -> None:
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(normalize_legacy_args(sys.argv[1:] if argv is None else argv))
     repo = Path.cwd()
 
     try:
@@ -23,10 +23,16 @@ def main(argv: list[str] | None = None) -> None:
             run_sync(repo, verbose=args.verbose, dry_run=args.dry_run)
         elif args.command == "watch":
             run_watch(repo, verbose=args.verbose, dry_run=args.dry_run)
-        elif args.command == "install-startup":
+        elif args.command in {"add", "install-startup"}:
             run_install_startup(repo, dry_run=args.dry_run)
-        elif args.command == "uninstall-startup":
+        elif args.command in {"remove", "uninstall-startup"}:
             run_uninstall_startup(repo, dry_run=args.dry_run)
+        elif args.command == "status":
+            run_status(repo)
+        elif args.command == "stop":
+            run_stop(repo, dry_run=args.dry_run)
+        elif args.command == "list":
+            run_list()
         else:
             parser.print_help()
             raise SystemExit(2)
@@ -43,12 +49,32 @@ def build_parser() -> argparse.ArgumentParser:
     init_parser = subparsers.add_parser("init")
     sync_parser = subparsers.add_parser("sync")
     watch_parser = subparsers.add_parser("watch")
-    install_parser = subparsers.add_parser("install-startup")
-    uninstall_parser = subparsers.add_parser("uninstall-startup")
-    for command_parser in (init_parser, sync_parser, watch_parser, install_parser, uninstall_parser):
+    add_parser = subparsers.add_parser("add")
+    remove_parser = subparsers.add_parser("remove")
+    status_parser = subparsers.add_parser("status")
+    stop_parser = subparsers.add_parser("stop")
+    list_parser = subparsers.add_parser("list")
+    for command_parser in (
+        init_parser,
+        sync_parser,
+        watch_parser,
+        add_parser,
+        remove_parser,
+        status_parser,
+        stop_parser,
+        list_parser,
+    ):
         command_parser.add_argument("--verbose", action="store_true", default=argparse.SUPPRESS)
         command_parser.add_argument("--dry-run", action="store_true", default=argparse.SUPPRESS)
     return parser
+
+
+def normalize_legacy_args(argv: list[str]) -> list[str]:
+    legacy_commands = {
+        "install-startup": "add",
+        "uninstall-startup": "remove",
+    }
+    return [legacy_commands.get(argument, argument) for argument in argv]
 
 
 # Just make sure that the config .toml file is there and the current path is a repo
@@ -95,3 +121,24 @@ def run_uninstall_startup(repo: Path, *, dry_run: bool = False) -> None:
     target = uninstall_startup(repo, dry_run=dry_run)
     action = "Would uninstall" if dry_run else "Uninstalled"
     print(f"{action} {target.name} service: {target.path}")
+
+
+def run_status(repo: Path) -> None:
+    entry = startup_status(repo)
+    print(f"{entry.status}: {entry.repo}")
+    print(f"{entry.name} service: {entry.path}")
+
+
+def run_stop(repo: Path, *, dry_run: bool = False) -> None:
+    target = stop_startup(repo, dry_run=dry_run)
+    action = "Would stop" if dry_run else "Stopped"
+    print(f"{action} {target.name} service: {target.path}")
+
+
+def run_list() -> None:
+    entries = list_startup_entries()
+    if not entries:
+        print("No gitsync services found.")
+        return
+    for entry in entries:
+        print(f"{entry.status}\t{entry.repo}\t{entry.path}")
